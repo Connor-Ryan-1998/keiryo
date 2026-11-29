@@ -7,6 +7,8 @@
 **Lightweight, self-hosted server and Docker monitoring.**
 A Go hub and Rust agents. OpenTelemetry (OTLP) ingest, SQLite history, a built-in dashboard and alerts. No external database, no CDN and no cloud account.
 
+**Website:** <https://connor-ryan-1998.github.io/keiryo/>
+
 [![CI](https://github.com/Connor-Ryan-1998/keiryo/actions/workflows/validate.yml/badge.svg)](https://github.com/Connor-Ryan-1998/keiryo/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/Connor-Ryan-1998/keiryo?sort=semver)](https://github.com/Connor-Ryan-1998/keiryo/releases)
 [![License](https://img.shields.io/github/license/Connor-Ryan-1998/keiryo)](LICENSE)
