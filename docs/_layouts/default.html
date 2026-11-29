@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {%- if page.title %}{% assign page_title = page.title | append: " — " | append: site.title %}{% else %}{% assign page_title = site.title | append: " — " | append: site.description %}{% endif %}
+  {%- assign page_description = page.description | default: site.description %}
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_description }}">
+  <meta name="theme-color" content="#111217">
+  <link rel="icon" type="image/png" href="{{ '/assets/keiryo-32.png' | relative_url }}">
+  <link rel="icon" type="image/svg+xml" href="{{ '/assets/keiryo.svg' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+  <link rel="canonical" href="{{ page.url | absolute_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site.title }}">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:url" content="{{ page.url | absolute_url }}">
+  <meta property="og:image" content="{{ 'images/social-preview.png' | absolute_url }}">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_description }}">
+  <meta name="twitter:image" content="{{ 'images/social-preview.png' | absolute_url }}">
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{{ '/' | relative_url }}">
+        <img src="{{ '/assets/keiryo.svg' | relative_url }}" alt="" width="28" height="28">
+        <span>keiryō</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="{{ '/reference.html' | relative_url }}">Docs</a>
+        <a href="https://github.com/Connor-Ryan-1998/keiryo/releases">Releases</a>
+        <a href="https://github.com/Connor-Ryan-1998/keiryo">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content">
+    {%- if page.landing %}
+    {{ content }}
+    {%- else %}
+    <article class="wrap prose">
+      {{ content }}
+    </article>
+    {%- endif %}
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>keiryō (軽量) — lightweight monitoring</span>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Connor-Ryan-1998/keiryo/blob/main/LICENSE">License</a>
+        <a href="{{ '/releasing.html' | relative_url }}">Releasing</a>
+        <a href="https://github.com/Connor-Ryan-1998/keiryo/blob/main/THIRD_PARTY.md">Third-party notices</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# GitHub Pages site: https://connor-ryan-1998.github.io/keiryo/
+# Served by GitHub Pages' built-in Jekyll from main:/docs. No build step.
+title: keiryō
+description: Lightweight, self-hosted server and Docker monitoring.
+url: https://connor-ryan-1998.github.io
+baseurl: /keiryo
+
+plugins:
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+  - jekyll-default-layout
+
+relative_links:
+  enabled: true
+
+titles_from_headings:
+  strip_title: false
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+exclude:
+  - superpowers

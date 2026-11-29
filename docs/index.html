@@ -1,0 +1,94 @@
+---
+layout: default
+landing: true
+---
+<section class="hero wrap">
+  <img src="assets/keiryo.svg" alt="keiryō logo" width="88" height="88">
+  <h1>keiryō</h1>
+  <p class="tagline">Lightweight, self-hosted server and Docker monitoring.</p>
+  <p class="summary">A Go hub and Rust agents. OpenTelemetry (OTLP) ingest, SQLite history, a built-in dashboard and alerts. No external database, no CDN and no cloud account.</p>
+  <p class="meaning">keiryō (軽量) is Japanese for “lightweight”.</p>
+  <div class="buttons">
+    <a class="button primary" href="#quickstart">Get started</a>
+    <a class="button" href="reference.html">Read the docs</a>
+    <a class="button" href="https://github.com/Connor-Ryan-1998/keiryo">View on GitHub</a>
+  </div>
+  <img class="hero-shot" src="images/overview.png" width="1100" height="688" alt="keiryō Fleet Overview dashboard showing host health cards and conditions that need attention">
+</section>
+
+<section class="section wrap" id="why">
+  <h2>Why keiryō?</h2>
+  <p>Homelabs and small fleets need to know when a disk is filling, a container is crash-looping or a backup hasn't run. Most of the tools that answer this need several services, a time-series database and dashboards you assemble yourself. keiryō is one hub and one small agent per host. It ships with useful views and alerts out of the box, and stores history in a single SQLite file.</p>
+  <div class="table-scroll" role="region" aria-label="Comparison with other monitoring tools" tabindex="0">
+    <table>
+      <thead>
+        <tr><th scope="col"></th><th scope="col">keiryō</th><th scope="col">Prometheus + Grafana</th><th scope="col">Netdata</th><th scope="col">Uptime Kuma</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Host + Docker metrics</th><td>✅</td><td>✅ (with exporters)</td><td>✅</td><td>❌</td></tr>
+        <tr><th scope="row">Ready-made fleet dashboard</th><td>✅</td><td>Build or import</td><td>✅</td><td>Uptime only</td></tr>
+        <tr><th scope="row">Container logs on demand</th><td>✅</td><td>❌ (needs Loki)</td><td>❌</td><td>❌</td></tr>
+        <tr><th scope="row">Backup freshness checks</th><td>✅</td><td>Custom</td><td>❌</td><td>Push monitors</td></tr>
+        <tr><th scope="row">HTTP checks</th><td>✅</td><td>Blackbox exporter</td><td>✅</td><td>✅</td></tr>
+        <tr><th scope="row">Storage</th><td>One SQLite file</td><td>TSDB</td><td>Per-node DB</td><td>SQLite</td></tr>
+        <tr><th scope="row">Services to run</th><td>Hub + agents</td><td>Prometheus, Grafana, exporters, Alertmanager</td><td>Agent per node (+ parent)</td><td>One</td></tr>
+        <tr><th scope="row">OpenTelemetry ingest</th><td>✅ OTLP/HTTP</td><td>✅ OTLP receiver</td><td>Varies by version</td><td>❌</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>If you need arbitrary metrics, PromQL or long-term high-resolution storage, use Prometheus. keiryō covers “is my fleet healthy?” with very little to run.</p>
+</section>
+
+<section class="section wrap" id="features">
+  <h2>Features</h2>
+  <ul class="features">
+    <li><strong>Host metrics</strong>CPU, memory, filesystems, network and uptime from a Rust agent (static binary, Linux and macOS).</li>
+    <li><strong>Docker</strong>Container state, health, restarts, exit codes and CPU/memory, plus on-demand log snapshots from the UI.</li>
+    <li><strong>Alerts</strong>Warning/critical thresholds with a pending period, plus optional Discord notifications.</li>
+    <li><strong>Expected state checks</strong>Containers that must exist, backup jobs that must succeed on time, and hub-side HTTP(S) checks.</li>
+    <li><strong>Reliable delivery</strong>Agents queue metrics on disk (redb) and replay them after hub or network outages of up to an hour.</li>
+    <li><strong>OpenTelemetry</strong>Agents speak OTLP/HTTP, and the hub accepts metrics from a stock OpenTelemetry Collector.</li>
+    <li><strong>Fast, self-contained UI</strong>Server-rendered pages with live updates (SSE), embedded ECharts, keyboard-accessible charts and no CDN.</li>
+    <li><strong>Auth</strong>A built-in local admin account, or sign-in through a trusted reverse proxy (e.g. Authentik).</li>
+    <li><strong>Small footprint</strong>One scratch container image for linux/amd64 and linux/arm64, with the SQLite history pruned on a retention schedule.</li>
+  </ul>
+</section>
+
+<section class="section wrap" id="screenshots">
+  <h2>Screenshots</h2>
+  <div class="gallery">
+    <figure>
+      <a href="images/resources.png"><img src="images/resources.png" loading="lazy" width="1100" height="688" alt="CPU heatmap, memory treemap and CPU comparison across hosts"></a>
+      <figcaption>Resources across the fleet</figcaption>
+    </figure>
+    <figure>
+      <a href="images/host.png"><img src="images/host.png" loading="lazy" width="1100" height="688" alt="Per-host dashboard with CPU, memory, disk and container charts"></a>
+      <figcaption>Per-host dashboard</figcaption>
+    </figure>
+    <figure>
+      <a href="images/metrics.png"><img src="images/metrics.png" loading="lazy" width="1100" height="688" alt="Fleet metrics: fullest filesystems and top CPU, memory and network consumers"></a>
+      <figcaption>Fleet metrics</figcaption>
+    </figure>
+    <figure>
+      <a href="images/conditions.png"><img src="images/conditions.png" loading="lazy" width="1100" height="688" alt="Container and backup status for every host"></a>
+      <figcaption>Containers and backups</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section wrap" id="quickstart">
+  <h2>Quickstart (Docker Compose)</h2>
+  <p>Monitor the machine you're on with the published image:</p>
+<pre><code>git clone https://github.com/Connor-Ryan-1998/keiryo.git
+cd keiryo/examples/docker
+./init.sh               # creates the shared token and data dirs (uses sudo)
+docker compose up -d</code></pre>
+  <p>Open <code>http://127.0.0.1:9080</code>, sign in with <strong>admin / admin</strong>, choose a new password and sign in again. CPU and network rates appear after about a minute.</p>
+  <p>The hub listens on loopback only. Before exposing it, put a TLS reverse proxy in front and read <a href="reference.html#authentication-and-network-boundary">authentication and network boundary</a>.</p>
+  <ul class="next-links">
+    <li><a href="https://github.com/Connor-Ryan-1998/keiryo#other-ways-to-run-it">Release binaries &amp; other install options</a></li>
+    <li><a href="reference.html">Configuration reference</a></li>
+    <li><a href="https://github.com/Connor-Ryan-1998/keiryo/pkgs/container/keiryo">Container image</a></li>
+    <li><a href="https://github.com/Connor-Ryan-1998/keiryo/releases">Releases</a></li>
+  </ul>
+</section>

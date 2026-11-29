@@ -6,13 +6,13 @@ vars:
 
 tasks:
   test:
-    desc: "Test monitoring. SUITE=unit (default)|go|agent|ui|browser|integration|otlp|otlp-integration|recovery|preview|release"
+    desc: "Test monitoring. SUITE=unit (default)|go|agent|ui|browser|integration|otlp|otlp-integration|recovery|preview|release|site"
     vars:
       SUITE: '{{.SUITE | default "unit"}}'
     requires:
       vars:
         - name: SUITE
-          enum: [unit, go, agent, ui, browser, integration, otlp, otlp-integration, recovery, preview, release]
+          enum: [unit, go, agent, ui, browser, integration, otlp, otlp-integration, recovery, preview, release, site]
     cmds:
       - task: 'test:{{.SUITE}}'
 
@@ -134,11 +134,17 @@ tasks:
       - task: test:go
       - task: test:preview
       - task: test:release
+      - task: test:site
 
   test:release:
     internal: true
     cmds:
       - python -m unittest discover -s tools -p 'test_release.py'
+
+  test:site:
+    internal: true
+    cmds:
+      - python -m unittest discover -s tools -p 'test_site.py'
 
   test:go:
     internal: true
