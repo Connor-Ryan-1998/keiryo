@@ -116,5 +116,16 @@ class SiteTests(unittest.TestCase):
             )
 
 
+class MarkdownTests(unittest.TestCase):
+    def test_markdown_has_no_parent_links(self):
+        for md in DOCS.glob("*.md"):
+            self.assertNotRegex(md.read_text(), r"\]\(\.\./", md.name)
+
+    def test_markdown_has_h1(self):
+        # jekyll-titles-from-headings derives page titles from the first H1.
+        for md in DOCS.glob("*.md"):
+            self.assertRegex(md.read_text(), r"\A# \S", md.name)
+
+
 if __name__ == "__main__":
     unittest.main()

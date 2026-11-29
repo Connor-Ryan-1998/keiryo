@@ -1,8 +1,8 @@
 # keiryō reference
 
 Detailed configuration, operation and protocol reference. Start with the
-[README](../README.md#quickstart-docker-compose) for installation and
-[CONTRIBUTING](../CONTRIBUTING.md#local-preview) for the temporary local preview.
+[README](https://github.com/Connor-Ryan-1998/keiryo/blob/main/README.md#quickstart-docker-compose) for installation and
+[CONTRIBUTING](https://github.com/Connor-Ryan-1998/keiryo/blob/main/CONTRIBUTING.md#local-preview) for the temporary local preview.
 All commands below run from the repository root, not the `docs/` directory.
 
 ## Preview and troubleshooting
@@ -227,7 +227,7 @@ The private agent listener accepts **`POST /v1/metrics`**, using `application/x-
 
 Every request needs the host's `Authorization: Bearer …` and `X-Host-ID` headers. Every resource must have the same **`host.id`**. Container resources additionally need `container.id`; `host.name` and `container.name` are optional display names. A credential cannot submit a different host's data, including in a multi-resource batch. Multi-host gateway credentials are not supported.
 
-Use the [tested Collector configuration](../tests/otlp/collector.yaml) as a starting point and consult the [exact supported mapping](../tests/otlp/README.md). Adjust its test-only paths, host ID, image filter and pipelines for your deployment. In a normal Collector exporter, configure the hub origin, gzip and the two authentication headers:
+Use the [tested Collector configuration](https://github.com/Connor-Ryan-1998/keiryo/blob/main/tests/otlp/collector.yaml) as a starting point and consult the [exact supported mapping](https://github.com/Connor-Ryan-1998/keiryo/blob/main/tests/otlp/README.md). Adjust its test-only paths, host ID, image filter and pipelines for your deployment. In a normal Collector exporter, configure the hub origin, gzip and the two authentication headers:
 
 ```yaml
 exporters:
@@ -305,7 +305,7 @@ Build from the repository root; no parent repository files are needed:
 docker build -t keiryo:dev .
 ```
 
-The Dockerfile builds the Go hub and target-platform static Rust agent into one scratch image, supporting Linux amd64 and arm64. The final image contains both executables, standard CA bundle and dependency licence notices under `/licenses`. It contains no deployment configuration or credentials. Linux Rust builds require Docker and trusted Cargo registry TLS; do not disable certificate verification to accommodate a private CA. See [third-party notices](../THIRD_PARTY.md); keiryō itself is licensed under the [Apache License 2.0](../LICENSE).
+The Dockerfile builds the Go hub and target-platform static Rust agent into one scratch image, supporting Linux amd64 and arm64. The final image contains both executables, standard CA bundle and dependency licence notices under `/licenses`. It contains no deployment configuration or credentials. Linux Rust builds require Docker and trusted Cargo registry TLS; do not disable certificate verification to accommodate a private CA. See [third-party notices](https://github.com/Connor-Ryan-1998/keiryo/blob/main/THIRD_PARTY.md); keiryō itself is licensed under the [Apache License 2.0](https://github.com/Connor-Ryan-1998/keiryo/blob/main/LICENSE).
 
 ## Verification
 
