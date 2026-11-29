@@ -100,6 +100,13 @@ class SiteTests(unittest.TestCase):
         css = (DOCS / "assets" / "site.css").read_text()
         self.assertRegex(css, r"\.table-scroll\s*\{[^}]*overflow-x:\s*auto")
 
+    def test_prose_inline_code_wraps(self):
+        # reference.md has long inline JSON that otherwise widens phone layouts.
+        css = (DOCS / "assets" / "site.css").read_text()
+        self.assertRegex(
+            css, r"\.prose :not\(pre\) > code\s*\{[^}]*overflow-wrap:\s*anywhere"
+        )
+
     def test_social_meta_absolute(self):
         layout = (DOCS / "_layouts" / "default.html").read_text()
         self.assertIn('name="viewport"', layout)

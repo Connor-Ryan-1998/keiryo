@@ -11,6 +11,9 @@ plugins:
   - jekyll-titles-from-headings
   - jekyll-default-layout
 
+optional_front_matter:
+  remove_originals: true
+
 relative_links:
   enabled: true
 
