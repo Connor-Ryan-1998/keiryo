@@ -29,6 +29,7 @@ pub struct Config {
     pub log_bytes: usize,
     pub log_lines: usize,
     pub log_timeout_seconds: u64,
+    pub log_query_timeout_seconds: u64,
     pub queue_database: PathBuf,
     pub queue_retention_seconds: u64,
     pub queue_max_bytes: u64,
@@ -56,6 +57,7 @@ impl Default for Config {
             log_bytes: 262144,
             log_lines: 200,
             log_timeout_seconds: 15,
+            log_query_timeout_seconds: 45,
             queue_database: "agent.redb".into(),
             queue_retention_seconds: 7200,
             queue_max_bytes: 268435456,
@@ -123,7 +125,8 @@ impl Config {
                 && (1..=60).contains(&c.poll_seconds)
                 && (1..=4194304).contains(&c.log_bytes)
                 && (1..=10000).contains(&c.log_lines)
-                && (1..=60).contains(&c.log_timeout_seconds),
+                && (1..=60).contains(&c.log_timeout_seconds)
+                && (1..=60).contains(&c.log_query_timeout_seconds),
             "invalid agent resource limits"
         );
         ensure!(

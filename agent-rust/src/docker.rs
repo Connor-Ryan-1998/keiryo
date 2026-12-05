@@ -2,8 +2,10 @@ use crate::{
     Result,
     collect::{Collection, Container, Observation},
     config::{Config, valid_id},
+    logquery::{self, Condition, Newest},
 };
 use anyhow::{Context, ensure};
+use chrono::{DateTime, Utc};
 use reqwest::blocking::{Client, Response};
 use serde_json::Value;
 use std::{
@@ -71,6 +73,7 @@ impl Docker {
         let list = list.as_array().context("invalid Docker list")?;
         let mut next = BTreeMap::new();
         s.state.log_fetch = true;
+        s.state.log_query = true;
         if list.len() > 512 {
             s.state
                 .errors
@@ -176,28 +179,36 @@ impl Docker {
         self.previous = next;
         Ok(())
     }
-    pub fn logs(
+    /// Reads one container's logs and keeps the newest matching lines.
+    /// With `since` the whole window is scanned; without it Docker's `tail`
+    /// bounds the read to `lines`.
+    pub fn query(
         &mut self,
         id: &str,
+        since: Option<DateTime<Utc>>,
+        conds: &[Condition],
         lines: usize,
         bytes: usize,
         timeout: Duration,
-    ) -> Result<String> {
+    ) -> Result<Scan> {
         ensure!(
             valid_id(id) && lines > 0 && bytes > 0,
             "invalid log request"
         );
+        logquery::validate(conds)?;
         let deadline = Instant::now() + timeout;
         let api = self.api_before(deadline)?;
         let inspect = self.json_before(&format!("{api}/containers/{id}/json"), deadline)?;
         let tty = inspect["Config"]["Tty"].as_bool().unwrap_or(false);
+        let window = match since {
+            Some(t) => format!("since={}", t.timestamp().max(0)),
+            None => format!("tail={lines}"),
+        };
         let res = self.get(
-            &format!(
-                "{api}/containers/{id}/logs?stdout=true&stderr=true&timestamps=true&tail={lines}"
-            ),
+            &format!("{api}/containers/{id}/logs?stdout=true&stderr=true&timestamps=true&{window}"),
             remaining(deadline)?,
         )?;
-        decode_logs(res, tty, lines, bytes)
+        scan_logs(res, tty, conds, lines, bytes, deadline)
     }
 }
 
@@ -207,44 +218,154 @@ fn remaining(deadline: Instant) -> Result<Duration> {
     Ok(remaining)
 }
 
-pub fn decode_logs(reader: impl Read, tty: bool, lines: usize, limit: usize) -> Result<String> {
-    ensure!(lines > 0 && limit > 0, "invalid log limits");
-    let mut reader = reader.take((limit + 65536) as u64);
-    let mut out = Vec::new();
-    if tty {
-        reader.take(limit as u64).read_to_end(&mut out)?;
-    } else {
-        while out.len() < limit {
-            let mut header = [0u8; 8];
-            let n = reader.read(&mut header[..1])?;
-            if n == 0 {
-                break;
+/// Result of scanning a container's log stream.
+#[derive(Debug, Default, PartialEq)]
+pub struct Scan {
+    pub text: String,
+    pub truncated: bool,
+    pub oldest: Option<DateTime<Utc>>,
+    pub incomplete: bool,
+    pub scanned_until: Option<DateTime<Utc>>,
+}
+
+/// Upper bound on bytes read from Docker for one query; json-file retention on
+/// monitored hosts is ~30 MB per container, so this only stops runaway streams.
+const MAX_SCAN_BYTES: usize = 128 << 20;
+/// Lines that never return a newline within this budget are skipped.
+const TIMESTAMP_SLACK: usize = 64;
+
+struct Lines<'a> {
+    conds: &'a [Condition],
+    keep: Newest,
+    pending: Vec<u8>,
+    max_line: usize,
+    skipping: bool,
+    scan: Scan,
+}
+
+impl Lines<'_> {
+    fn feed(&mut self, mut data: &[u8]) {
+        while let Some(i) = data.iter().position(|&b| b == b'\n') {
+            if self.skipping {
+                self.skipping = false;
+            } else {
+                self.pending.extend_from_slice(&data[..=i]);
+                let line = std::mem::take(&mut self.pending);
+                self.line(&line);
             }
-            reader.read_exact(&mut header[1..])?;
-            ensure!(
-                header[0] <= 2 && header[1..4] == [0, 0, 0],
-                "invalid Docker log frame"
-            );
-            let length = u32::from_be_bytes(header[4..].try_into()?) as usize;
-            let take = length.min(limit - out.len());
-            let old = out.len();
-            out.resize(old + take, 0);
-            reader.read_exact(&mut out[old..])?;
-            if take < length {
+            data = &data[i + 1..];
+        }
+        if self.skipping {
+            return;
+        }
+        self.pending.extend_from_slice(data);
+        if self.pending.len() > self.max_line {
+            self.pending.clear();
+            self.skipping = true;
+            self.scan.truncated = true;
+        }
+    }
+    fn line(&mut self, raw: &[u8]) {
+        let text = String::from_utf8_lossy(raw);
+        let (at, payload) = match text.split_once(' ') {
+            Some((stamp, rest)) => match DateTime::parse_from_rfc3339(stamp) {
+                Ok(t) => (Some(t.with_timezone(&Utc)), rest),
+                Err(_) => (None, text.as_ref()),
+            },
+            None => (None, text.as_ref()),
+        };
+        if let Some(t) = at {
+            self.scan.oldest.get_or_insert(t);
+            self.scan.scanned_until = Some(t);
+        }
+        if logquery::matches(payload, self.conds) {
+            self.keep.push(&text);
+        }
+    }
+    fn finish(mut self) -> Scan {
+        if !self.pending.is_empty() && !self.skipping {
+            let mut line = std::mem::take(&mut self.pending);
+            line.push(b'\n');
+            self.line(&line);
+        }
+        let (text, truncated) = self.keep.finish();
+        self.scan.text = text;
+        self.scan.truncated |= truncated;
+        self.scan
+    }
+}
+
+/// Decodes a Docker log stream (multiplexed frames, or raw when `tty`), filters
+/// each line's payload with `conds` and keeps the newest matches. A read error
+/// or the deadline after some data was read yields a partial `incomplete` scan.
+pub fn scan_logs(
+    reader: impl Read,
+    tty: bool,
+    conds: &[Condition],
+    lines: usize,
+    bytes: usize,
+    deadline: Instant,
+) -> Result<Scan> {
+    ensure!(lines > 0 && bytes > 0, "invalid log limits");
+    let mut reader = reader.take(MAX_SCAN_BYTES as u64 + 1);
+    let mut out = Lines {
+        conds,
+        keep: Newest::new(lines, bytes),
+        pending: Vec::new(),
+        max_line: bytes + TIMESTAMP_SLACK,
+        skipping: false,
+        scan: Scan::default(),
+    };
+    let mut total = 0usize;
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        if Instant::now() >= deadline || total > MAX_SCAN_BYTES {
+            ensure!(total > 0, "Docker log deadline exceeded");
+            out.scan.incomplete = true;
+            break;
+        }
+        let read = if tty {
+            reader.read(&mut chunk).map(|n| (n > 0).then_some(n))
+        } else {
+            read_frame(&mut reader, &mut chunk)
+        };
+        match read {
+            Ok(None) => break,
+            Ok(Some(n)) => {
+                total += n;
+                out.feed(&chunk[..n]);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                anyhow::bail!("invalid Docker log frame")
+            }
+            Err(_) => {
+                ensure!(total > 0, "Docker log stream failed");
+                out.scan.incomplete = true;
                 break;
             }
         }
     }
-    let text = String::from_utf8_lossy(&out);
-    let mut bounded = text.len().min(limit);
-    while !text.is_char_boundary(bounded) {
-        bounded -= 1;
+    Ok(out.finish())
+}
+
+/// Reads one multiplexed frame into `buf` (growing it when needed). Returns
+/// `None` at a clean end of stream.
+fn read_frame(reader: &mut impl Read, buf: &mut Vec<u8>) -> std::io::Result<Option<usize>> {
+    let mut header = [0u8; 8];
+    if reader.read(&mut header[..1])? == 0 {
+        return Ok(None);
     }
-    let text = &text[..bounded];
-    let end = text
-        .match_indices('\n')
-        .nth(lines - 1)
-        .map(|(i, _)| i + 1)
-        .unwrap_or(text.len());
-    Ok(text[..end].into())
+    reader.read_exact(&mut header[1..])?;
+    if header[0] > 2 || header[1..4] != [0, 0, 0] {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let length = u32::from_be_bytes(header[4..].try_into().unwrap()) as usize;
+    if length > MAX_SCAN_BYTES {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    if buf.len() < length {
+        buf.resize(length, 0);
+    }
+    reader.read_exact(&mut buf[..length])?;
+    Ok(Some(length))
 }

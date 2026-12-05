@@ -96,3 +96,13 @@ fn missing_credential_preserves_io_error_kind() {
         std::io::ErrorKind::NotFound
     );
 }
+
+#[test]
+fn log_query_timeout_defaults_and_bounds() {
+    let (_dir, path) = setup(serde_json::json!({}));
+    assert_eq!(Config::load(&path).unwrap().log_query_timeout_seconds, 45);
+    for v in [0, 61] {
+        let (_dir, path) = setup(serde_json::json!({"log_query_timeout_seconds": v}));
+        assert!(Config::load(&path).is_err(), "{v} accepted");
+    }
+}

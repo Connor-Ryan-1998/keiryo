@@ -4,6 +4,7 @@ use crate::{
     config::{Config, read_secret, valid_id},
     delivery,
     docker::Docker,
+    logquery::{self, Condition},
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -63,6 +64,10 @@ struct LogRequest {
     lines: usize,
     bytes: usize,
     expires: DateTime<Utc>,
+    #[serde(default)]
+    since: Option<DateTime<Utc>>,
+    #[serde(default)]
+    conditions: Vec<Condition>,
 }
 
 pub fn logs(c: Config, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
@@ -105,22 +110,41 @@ pub fn logs(c: Config, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         if req.host_id != c.host_id || !valid_id(&req.id) || !valid_id(&req.container_id) {
             continue;
         }
+        let query = req.since.is_some() || !req.conditions.is_empty();
+        let limit = if query {
+            c.log_query_timeout_seconds
+        } else {
+            c.log_timeout_seconds
+        };
         let remaining = (req.expires - Utc::now())
             .to_std()
             .unwrap_or_default()
-            .min(Duration::from_secs(c.log_timeout_seconds));
+            .min(Duration::from_secs(limit));
         if remaining.is_zero() {
             continue;
         }
-        let output = match docker.logs(
-            &req.container_id,
-            req.lines.clamp(1, c.log_lines),
-            req.bytes.clamp(1, c.log_bytes),
-            remaining,
-        ) {
-            Ok(text) => serde_json::json!({"id":req.id,"text":text}),
-            Err(_) => {
-                serde_json::json!({"id":req.id,"text":"","error":"container logs unavailable"})
+        let output = if logquery::validate(&req.conditions).is_err() {
+            serde_json::json!({"id":req.id,"text":"","error":"invalid log query"})
+        } else {
+            match docker.query(
+                &req.container_id,
+                req.since,
+                &req.conditions,
+                req.lines.clamp(1, c.log_lines),
+                req.bytes.clamp(1, c.log_bytes),
+                remaining,
+            ) {
+                Ok(scan) => serde_json::json!({
+                    "id": req.id,
+                    "text": scan.text,
+                    "truncated": scan.truncated,
+                    "oldest": scan.oldest,
+                    "incomplete": scan.incomplete,
+                    "scanned_until": scan.scanned_until,
+                }),
+                Err(_) => {
+                    serde_json::json!({"id":req.id,"text":"","error":"container logs unavailable"})
+                }
             }
         };
         let _ = client

@@ -44,7 +44,7 @@ fn log_deadline_includes_version_negotiation_and_inspection() {
     };
     let mut docker = Docker::new(&c).unwrap();
     let start = Instant::now();
-    let result = docker.logs("abc", 10, 100, Duration::from_millis(150));
+    let result = docker.query("abc", None, &[], 10, 100, Duration::from_millis(150));
     let elapsed = start.elapsed();
     assert!(
         elapsed < Duration::from_millis(220),

@@ -39,6 +39,8 @@ pub struct AgentState {
     pub containers: Vec<Container>,
     pub errors: Vec<String>,
     pub log_fetch: bool,
+    #[serde(default)]
+    pub log_query: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Collection {
@@ -62,6 +64,7 @@ impl Collection {
                 containers: vec![],
                 errors: vec![],
                 log_fetch: false,
+                log_query: false,
             },
         }
     }
