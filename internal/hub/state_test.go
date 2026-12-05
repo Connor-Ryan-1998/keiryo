@@ -72,3 +72,23 @@ func TestExternalContainerCannotFetchLogsAndIsUnknown(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestCanQueryLogs(t *testing.T) {
+	h := testHub(t, "local")
+	now := time.Now().UTC()
+	fresh := store.Host{ID: "node", Seen: now, Sample: protocol.Sample{Incremental: true, StateAt: now, At: now, LogFetch: true, LogQuery: true}}
+	if !h.canQueryLogs(fresh) {
+		t.Fatal("fresh query-capable agent rejected")
+	}
+	fetchOnly := fresh
+	fetchOnly.Sample.LogQuery = false
+	if h.canQueryLogs(fetchOnly) || !h.canFetchLogs(fetchOnly) {
+		t.Fatal("fetch-only agent treated as query-capable")
+	}
+	stale := fresh
+	stale.Seen = now.Add(-time.Hour)
+	stale.Sample.StateAt = stale.Seen
+	if h.canQueryLogs(stale) {
+		t.Fatal("stale agent accepted")
+	}
+}

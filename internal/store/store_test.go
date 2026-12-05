@@ -366,3 +366,27 @@ func TestRetainsCategoricalHistoryAndIndexesCascade(t *testing.T) {
 		t.Fatalf("unindexed retention lookup: %s", detail)
 	}
 }
+
+func TestIngestStateKeepsLogQuery(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now().UTC()
+	if err = s.IngestState(ctx, protocol.AgentState{Version: 1, HostID: "node", ID: "a", At: now, LogFetch: true, LogQuery: true}, now, 300); err != nil {
+		t.Fatal(err)
+	}
+	host, _ := s.Host(ctx, "node")
+	if !host.Sample.LogQuery {
+		t.Fatal("log_query capability lost")
+	}
+	if err = s.IngestState(ctx, protocol.AgentState{Version: 1, HostID: "node", ID: "b", At: now.Add(time.Second), LogFetch: true}, now, 300); err != nil {
+		t.Fatal(err)
+	}
+	host, _ = s.Host(ctx, "node")
+	if host.Sample.LogQuery {
+		t.Fatal("log_query capability not withdrawn")
+	}
+}

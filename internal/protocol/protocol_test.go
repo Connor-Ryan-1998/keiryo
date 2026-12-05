@@ -55,3 +55,25 @@ func TestRejectValuesThatOverflowAggregates(t *testing.T) {
 		t.Fatal("overflowing aggregate accepted")
 	}
 }
+
+func TestLogRequestOmitsQueryFieldsWhenUnset(t *testing.T) {
+	data, err := json.Marshal(LogRequest{ID: "r", HostID: "node", ContainerID: "abc", Lines: 1, Bytes: 1, Expires: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	json.Unmarshal(data, &keys)
+	if _, ok := keys["since"]; ok {
+		t.Fatal("since sent to old agents", string(data))
+	}
+	if _, ok := keys["conditions"]; ok {
+		t.Fatal("conditions sent to old agents", string(data))
+	}
+	var r LogResult
+	if err = json.Unmarshal([]byte(`{"id":"r","text":"x","truncated":true,"incomplete":true,"oldest":"2026-12-05T01:00:00Z","scanned_until":"2026-12-05T03:00:00Z"}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if !r.Truncated || !r.Incomplete || r.Oldest == nil || r.Oldest.Hour() != 1 || r.ScannedUntil == nil || r.ScannedUntil.Hour() != 3 {
+		t.Fatalf("result fields: %#v", r)
+	}
+}

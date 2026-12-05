@@ -49,6 +49,7 @@ func (s *Store) IngestState(ctx context.Context, state protocol.AgentState, rece
 			sample.Errors = state.Errors
 			sample.AgentVersion = state.AgentVersion
 			sample.LogFetch = state.LogFetch
+			sample.LogQuery = state.LogQuery
 			if state.DisplayName != "" {
 				sample.DisplayName = state.DisplayName
 			}

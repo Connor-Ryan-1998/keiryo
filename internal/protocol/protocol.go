@@ -40,6 +40,7 @@ type Sample struct {
 	Incremental  bool        `json:"incremental,omitempty"`
 	StateAt      time.Time   `json:"state_at,omitzero"`
 	LogFetch     bool        `json:"log_fetch,omitempty"`
+	LogQuery     bool        `json:"log_query,omitempty"`
 }
 
 // RawMetric retains source counters for OTLP export, never the legacy JSON wire format.
@@ -62,6 +63,7 @@ type AgentState struct {
 	Containers   []Container `json:"containers"`
 	Errors       []string    `json:"errors"`
 	LogFetch     bool        `json:"log_fetch"`
+	LogQuery     bool        `json:"log_query"`
 }
 
 func (s Sample) State() AgentState {
@@ -100,16 +102,24 @@ func (s Sample) Validate(host string, now time.Time, rawAge, future time.Duratio
 	return nil
 }
 
+// LogRequest asks an agent for one container's logs. Since and Conditions are
+// omitted for plain tail requests so agents without log_query still parse them.
 type LogRequest struct {
-	ID          string    `json:"id"`
-	HostID      string    `json:"host_id"`
-	ContainerID string    `json:"container_id"`
-	Lines       int       `json:"lines"`
-	Bytes       int       `json:"bytes"`
-	Expires     time.Time `json:"expires"`
+	ID          string                `json:"id"`
+	HostID      string                `json:"host_id"`
+	ContainerID string                `json:"container_id"`
+	Lines       int                   `json:"lines"`
+	Bytes       int                   `json:"bytes"`
+	Expires     time.Time             `json:"expires"`
+	Since       *time.Time            `json:"since,omitempty"`
+	Conditions  []config.LogCondition `json:"conditions,omitempty"`
 }
 type LogResult struct {
-	ID    string `json:"id"`
-	Text  string `json:"text"`
-	Error string `json:"error,omitempty"`
+	ID           string     `json:"id"`
+	Text         string     `json:"text"`
+	Error        string     `json:"error,omitempty"`
+	Truncated    bool       `json:"truncated,omitempty"`
+	Oldest       *time.Time `json:"oldest,omitempty"`
+	Incomplete   bool       `json:"incomplete,omitempty"`
+	ScannedUntil *time.Time `json:"scanned_until,omitempty"`
 }
