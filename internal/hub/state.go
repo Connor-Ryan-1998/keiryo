@@ -43,6 +43,7 @@ func (h *Hub) stateFresh(sample protocol.Sample) bool {
 func (h *Hub) canFetchLogs(host store.Host) bool {
 	return h.status(host.Seen) == "connected" && h.stateFresh(host.Sample) && (!host.Sample.Incremental || host.Sample.LogFetch)
 }
+
 // canQueryLogs reports whether the agent accepts since/conditions log queries.
 func (h *Hub) canQueryLogs(host store.Host) bool {
 	return h.canFetchLogs(host) && host.Sample.LogQuery
