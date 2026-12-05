@@ -107,7 +107,7 @@ tasks:
   test:otlp:
     internal: true
     cmds:
-      - go test -race ./internal/otlp ./internal/store ./internal/hub ./internal/agent ./internal/config
+      - go test -race ./internal/otlp ./internal/store ./internal/hub ./internal/config
 
   format:go:
     internal: true

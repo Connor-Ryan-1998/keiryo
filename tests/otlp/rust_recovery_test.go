@@ -193,7 +193,7 @@ func TestRustOutboxMigrationRecoveryAndLostAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestRustMacDiskDeviceParityWithGoCollector(t *testing.T) {
+func TestRustMacDiskDeviceParityWithGopsutil(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("native macOS collection check")
 	}
@@ -259,7 +259,7 @@ func TestRustMacDiskDeviceParityWithGoCollector(t *testing.T) {
 		seen[device] = true
 	}
 	if len(seen) == 0 {
-		t.Fatal("no device counters despite Go collector success")
+		t.Fatal("no device counters despite gopsutil success")
 	}
 }
 

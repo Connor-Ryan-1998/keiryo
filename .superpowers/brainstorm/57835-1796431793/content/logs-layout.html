@@ -1,0 +1,55 @@
+<h2>Logs tab: which layout fits how you'd use it?</h2>
+<p class="subtitle">Both: new 5th tab next to Fleet Overview · Resource Views · Fleet Metrics · Containers &amp; backups. Scope = all hosts or one host. Nothing stored on the hub; every load asks agents fresh.</p>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">A · Query builder (one query at a time)</div>
+    <div class="mockup-body" style="font-size:13px">
+      <div class="mock-nav">Fleet Overview | Resource Views | Fleet Metrics | Containers &amp; backups | <b>Logs</b></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
+        <select class="mock-input" style="width:auto"><option>All hosts</option><option>gateway</option><option>homelab</option></select>
+        <select class="mock-input" style="width:auto"><option>Traefik · 5xx errors</option><option>Traefik · slow (&gt; 2s)</option><option>Authentik · failed logins</option><option>Container · raw</option></select>
+        <select class="mock-input" style="width:auto"><option>Last 1h</option><option>6h</option><option>24h</option><option>2d</option></select>
+        <button class="mock-button">Fetch</button>
+      </div>
+      <p class="label">Summary · parsed by hub</p>
+      <table style="width:100%;border-collapse:collapse">
+        <tr><th align="left">Service</th><th>Host</th><th>5xx</th><th>Last seen</th></tr>
+        <tr><td>erp@docker</td><td>cloud-1</td><td>14</td><td>2m ago</td></tr>
+        <tr><td>shigoto@docker</td><td>cloud-2</td><td>3</td><td>41m ago</td></tr>
+      </table>
+      <p class="label" style="margin-top:10px">Raw lines (17) · oldest available: 9h ago ⚠ less than requested</p>
+      <pre style="font-size:11px;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:6px">cloud-1 {"DownstreamStatus":502,"RouterName":"erp@docker","Duration":31002...}
+cloud-1 {"DownstreamStatus":500,"RouterName":"erp@docker",...}</pre>
+    </div>
+  </div>
+
+  <div class="mockup">
+    <div class="mockup-header">B · Fixed panels (all three questions at once)</div>
+    <div class="mockup-body" style="font-size:13px">
+      <div class="mock-nav">Fleet Overview | Resource Views | Fleet Metrics | Containers &amp; backups | <b>Logs</b></div>
+      <div style="display:flex;gap:6px;margin:10px 0">
+        <select class="mock-input" style="width:auto"><option>All hosts</option><option>gateway</option></select>
+        <select class="mock-input" style="width:auto"><option>Last 1h</option><option>2d</option></select>
+        <button class="mock-button">Refresh</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+        <div class="placeholder"><b>5xx errors</b><br>erp 14 · shigoto 3<br><small>expand raw ▾</small></div>
+        <div class="placeholder"><b>Slow &gt; 2s</b><br>zot 6 · erp 2<br><small>expand raw ▾</small></div>
+        <div class="placeholder"><b>Failed logins</b><br>alice 5 · unknown 12<br><small>expand raw ▾</small></div>
+      </div>
+      <p class="label" style="margin-top:10px">Container logs</p>
+      <div style="display:flex;gap:6px">
+        <select class="mock-input" style="width:auto"><option>Host…</option></select>
+        <select class="mock-input" style="width:auto"><option>Container…</option></select>
+        <button class="mock-button">Show</button>
+      </div>
+      <p class="muted" style="font-size:11px">Opening tab = 3 filtered queries × N hosts</p>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)"><div class="letter">A</div><div class="content"><h3>Query builder</h3><p>Pick scope + preset + lookback, fetch on demand. Light on agents; one question per fetch. Presets list grows from hub config.</p></div></div>
+  <div class="option" data-choice="b" onclick="toggleSelect(this)"><div class="letter">B</div><div class="content"><h3>Fixed panels</h3><p>Opening the tab answers both questions immediately. Heavier: every visit fans out several queries to every host. Container logs as a separate picker.</p></div></div>
+</div>

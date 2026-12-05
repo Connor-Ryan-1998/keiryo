@@ -4,7 +4,6 @@ package integration
 
 import (
 	"context"
-	"houselab/monitoring/internal/agent"
 	"houselab/monitoring/internal/config"
 	"houselab/monitoring/internal/hub"
 	"houselab/monitoring/internal/store"
@@ -82,14 +81,6 @@ func TestLinuxDockerHubAgent(t *testing.T) {
 			if !foundMemory || !foundFS {
 				// OTLP metrics and private state are delivered independently.
 				continue
-			}
-			d := agent.NewDocker("/var/run/docker.sock")
-			text, err := d.Logs(ctx, hosts[0].Sample.Containers[0].ID, 10, 1024)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(text) > 1024 {
-				t.Fatal("unbounded logs")
 			}
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 			w := httptest.NewRecorder()

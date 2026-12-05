@@ -281,7 +281,7 @@ Queue files are mode 0600; newly created parent directories are restricted. The 
 
 The byte ceiling counts protobuf payload only. redb metadata, pages and transaction overhead need additional disk headroom; measure representative hosts and monitor physical file growth. `persistence_failures` counts failures since process startup; discard/rejection totals survive restart in redb. Native tests exercise repeated fixed-size enqueue/drain cycles, not fleet capacity or hardware power-loss guarantees.
 
-During Go-to-Rust migration keep the same host/display identity and do not overlap producers. The compatible `keiryo.agent` scope/version remains stable because the hub includes it in source ownership. On rollback, drain Rust first where possible; the Go agent cannot read redb. Preserve any undrained database for later Rust resumption, subject to retention expiry. No hub database migration is introduced by the Rust agent itself.
+During agent upgrades keep the same host/display identity and do not overlap producers. The `keiryo.agent` scope/version remains stable because the hub includes it in source ownership. Before rollback, drain the queue where possible and verify the target version supports its database format. Preserve any undrained database for later resumption, subject to retention expiry. No hub database migration is introduced by the agent itself.
 
 ### Upgrade and rollback
 
