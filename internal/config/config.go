@@ -18,36 +18,38 @@ import (
 )
 
 type Hub struct {
-	UIListen              string              `json:"ui_listen"`
-	AgentListen           string              `json:"agent_listen"`
-	Database              string              `json:"database"`
-	AuthMode              string              `json:"auth_mode"`
-	TrustedProxies        []string            `json:"trusted_proxies"`
-	PublicURL             string              `json:"public_url"`
-	Agents                map[string]string   `json:"agents"`
-	RawHours              int                 `json:"raw_hours"`
-	SummaryDays           int                 `json:"summary_days"`
-	BucketSeconds         int                 `json:"bucket_seconds"`
-	StaleSeconds          int                 `json:"stale_seconds"`
-	OfflineSeconds        int                 `json:"offline_seconds"`
-	FutureSeconds         int                 `json:"future_seconds"`
-	MaxBodyBytes          int64               `json:"max_body_bytes"`
-	MaxEntities           int                 `json:"max_entities"`
-	MaxRequests           int                 `json:"max_requests"`
-	LogLines              int                 `json:"log_lines"`
-	LogBytes              int                 `json:"log_bytes"`
-	LogTimeoutSeconds     int                 `json:"log_timeout_seconds"`
-	LogQueue              int                 `json:"log_queue"`
-	DiskHealthMountpoints []string            `json:"disk_health_mountpoints"`
-	AlertPolicy           AlertPolicy         `json:"alert_policy"`
-	DiscordWebhookFile    string              `json:"discord_webhook_file,omitempty"`
-	AlertPendingSeconds   int                 `json:"alert_pending_seconds"`
-	BackupJobs            []BackupJob         `json:"backup_jobs,omitempty"`
-	ExpectedContainers    []ExpectedContainer `json:"expected_containers,omitempty"`
-	HTTPChecks            []HTTPCheck         `json:"http_checks,omitempty"`
-	MetricsTokenFile      string              `json:"metrics_token_file,omitempty"`
-	HeartbeatURLFile      string              `json:"heartbeat_url_file,omitempty"`
-	HeartbeatSeconds      int                 `json:"heartbeat_seconds"`
+	UIListen               string              `json:"ui_listen"`
+	AgentListen            string              `json:"agent_listen"`
+	Database               string              `json:"database"`
+	AuthMode               string              `json:"auth_mode"`
+	TrustedProxies         []string            `json:"trusted_proxies"`
+	PublicURL              string              `json:"public_url"`
+	Agents                 map[string]string   `json:"agents"`
+	RawHours               int                 `json:"raw_hours"`
+	SummaryDays            int                 `json:"summary_days"`
+	BucketSeconds          int                 `json:"bucket_seconds"`
+	StaleSeconds           int                 `json:"stale_seconds"`
+	OfflineSeconds         int                 `json:"offline_seconds"`
+	FutureSeconds          int                 `json:"future_seconds"`
+	MaxBodyBytes           int64               `json:"max_body_bytes"`
+	MaxEntities            int                 `json:"max_entities"`
+	MaxRequests            int                 `json:"max_requests"`
+	LogLines               int                 `json:"log_lines"`
+	LogBytes               int                 `json:"log_bytes"`
+	LogTimeoutSeconds      int                 `json:"log_timeout_seconds"`
+	LogQueue               int                 `json:"log_queue"`
+	LogQueryTimeoutSeconds int                 `json:"log_query_timeout_seconds"`
+	LogPresets             []LogPreset         `json:"log_presets,omitempty"`
+	DiskHealthMountpoints  []string            `json:"disk_health_mountpoints"`
+	AlertPolicy            AlertPolicy         `json:"alert_policy"`
+	DiscordWebhookFile     string              `json:"discord_webhook_file,omitempty"`
+	AlertPendingSeconds    int                 `json:"alert_pending_seconds"`
+	BackupJobs             []BackupJob         `json:"backup_jobs,omitempty"`
+	ExpectedContainers     []ExpectedContainer `json:"expected_containers,omitempty"`
+	HTTPChecks             []HTTPCheck         `json:"http_checks,omitempty"`
+	MetricsTokenFile       string              `json:"metrics_token_file,omitempty"`
+	HeartbeatURLFile       string              `json:"heartbeat_url_file,omitempty"`
+	HeartbeatSeconds       int                 `json:"heartbeat_seconds"`
 }
 
 type Agent struct {
@@ -68,7 +70,7 @@ type Agent struct {
 }
 
 func DefaultHub() Hub {
-	return Hub{UIListen: "127.0.0.1:9080", AgentListen: "127.0.0.1:9081", Database: "monitoring.db", AuthMode: "local", PublicURL: "http://127.0.0.1:9080", Agents: map[string]string{}, RawHours: 24, SummaryDays: 30, BucketSeconds: 300, StaleSeconds: 180, OfflineSeconds: 300, FutureSeconds: 300, MaxBodyBytes: 2 << 20, MaxEntities: 2048, MaxRequests: 32, LogLines: 200, LogBytes: 256 << 10, LogTimeoutSeconds: 15, LogQueue: 32, AlertPolicy: defaultAlertPolicy(), AlertPendingSeconds: 120, HeartbeatSeconds: 60}
+	return Hub{UIListen: "127.0.0.1:9080", AgentListen: "127.0.0.1:9081", Database: "monitoring.db", AuthMode: "local", PublicURL: "http://127.0.0.1:9080", Agents: map[string]string{}, RawHours: 24, SummaryDays: 30, BucketSeconds: 300, StaleSeconds: 180, OfflineSeconds: 300, FutureSeconds: 300, MaxBodyBytes: 2 << 20, MaxEntities: 2048, MaxRequests: 32, LogLines: 200, LogBytes: 256 << 10, LogTimeoutSeconds: 15, LogQueue: 32, LogQueryTimeoutSeconds: 45, AlertPolicy: defaultAlertPolicy(), AlertPendingSeconds: 120, HeartbeatSeconds: 60}
 }
 func DefaultAgent() Agent {
 	return Agent{IntervalSeconds: 60, BufferSamples: 60, PollSeconds: 5, DockerSocket: "/var/run/docker.sock", ExcludeInterfaces: []string{"lo"}, LogBytes: 256 << 10, LogLines: 200, LogTimeoutSeconds: 15}
@@ -122,6 +124,9 @@ func LoadHub(path string) (Hub, error) {
 		return c, err
 	}
 	if err := c.ValidateHTTPChecks(); err != nil {
+		return c, err
+	}
+	if err := c.validateLogPresets(); err != nil {
 		return c, err
 	}
 	if c.AlertPendingSeconds < 0 || c.AlertPendingSeconds > 86400 {
