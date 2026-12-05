@@ -4,6 +4,7 @@ pub mod config;
 pub mod control;
 pub mod delivery;
 pub mod docker;
+pub mod logquery;
 pub mod otlp;
 pub mod outbox;
 pub type Result<T> = anyhow::Result<T>;
