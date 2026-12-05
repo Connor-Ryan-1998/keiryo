@@ -21,7 +21,14 @@ type logQueue struct {
 	items map[string]*pendingLog
 }
 
-func (q *logQueue) create(host, container string, c config.Hub) (protocol.LogRequest, <-chan protocol.LogResult, error) {
+var (
+	errHostBusy  = errors.New("host already has a log request")
+	errQueueFull = errors.New("log queue full")
+)
+
+// create queues r for its host. It fills ID, the configured line and byte
+// caps, and an expiry timeout from now.
+func (q *logQueue) create(r protocol.LogRequest, timeout time.Duration, c config.Hub) (protocol.LogRequest, <-chan protocol.LogResult, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.items == nil {
@@ -33,15 +40,15 @@ func (q *logQueue) create(host, container string, c config.Hub) (protocol.LogReq
 			delete(q.items, id)
 		}
 	}
-	if len(q.items) >= c.LogQueue {
-		return protocol.LogRequest{}, nil, errors.New("log queue full")
-	}
 	for _, p := range q.items {
-		if p.request.HostID == host {
-			return protocol.LogRequest{}, nil, errors.New("host already has a log request")
+		if p.request.HostID == r.HostID {
+			return protocol.LogRequest{}, nil, errHostBusy
 		}
 	}
-	r := protocol.LogRequest{ID: randomToken(), HostID: host, ContainerID: container, Lines: c.LogLines, Bytes: c.LogBytes, Expires: now.Add(time.Duration(c.LogTimeoutSeconds) * time.Second)}
+	if len(q.items) >= c.LogQueue {
+		return protocol.LogRequest{}, nil, errQueueFull
+	}
+	r.ID, r.Lines, r.Bytes, r.Expires = randomToken(), c.LogLines, c.LogBytes, now.Add(timeout)
 	p := &pendingLog{request: r, done: make(chan protocol.LogResult, 1)}
 	q.items[r.ID] = p
 	return r, p.done, nil
@@ -109,7 +116,7 @@ func (h *Hub) showLogs(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	req, done, err := h.logs.create(id, container, h.config)
+	req, done, err := h.logs.create(protocol.LogRequest{HostID: id, ContainerID: container}, time.Duration(h.config.LogTimeoutSeconds)*time.Second, h.config)
 	if err != nil {
 		http.Error(w, err.Error(), 429)
 		return

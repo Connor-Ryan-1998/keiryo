@@ -178,11 +178,11 @@ func TestIngestionAuthenticationAndValidation(t *testing.T) {
 }
 func TestLogQueueOwnershipAndBounds(t *testing.T) {
 	h := testHub(t, "local")
-	req, done, err := h.logs.create("node", "abc", h.config)
+	req, done, err := h.logs.create(protocol.LogRequest{HostID: "node", ContainerID: "abc"}, time.Minute, h.config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = h.logs.create("node", "abc", h.config); err == nil {
+	if _, _, err = h.logs.create(protocol.LogRequest{HostID: "node", ContainerID: "abc"}, time.Minute, h.config); err != errHostBusy {
 		t.Fatal("unbounded per-host queue")
 	}
 	if h.logs.next("foreign") != nil {
@@ -222,7 +222,7 @@ func TestEscapedLogOutput(t *testing.T) {
 
 func TestLogTimeoutOverflowAndOrigin(t *testing.T) {
 	h := testHub(t, "proxy")
-	req, _, err := h.logs.create("node", "abc", h.config)
+	req, _, err := h.logs.create(protocol.LogRequest{HostID: "node", ContainerID: "abc"}, time.Minute, h.config)
 	if err != nil {
 		t.Fatal(err)
 	}
