@@ -7,7 +7,6 @@ import (
 	"houselab/monitoring/internal/config"
 	"houselab/monitoring/internal/protocol"
 	"houselab/monitoring/internal/store"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -210,16 +209,6 @@ func TestLogQueueOwnershipAndBounds(t *testing.T) {
 	}
 	h.logs.remove(req.ID)
 }
-func TestEscapedLogOutput(t *testing.T) {
-	h := testHub(t, "proxy")
-	w := httptest.NewRecorder()
-	h.render(w, "logs", map[string]any{"Text": "<script>alert(1)</script>"})
-	b, _ := io.ReadAll(w.Result().Body)
-	if strings.Contains(string(b), "<script>alert") || !strings.Contains(string(b), "&lt;script&gt;") {
-		t.Fatalf("unsafe output %s", b)
-	}
-}
-
 func TestLogTimeoutOverflowAndOrigin(t *testing.T) {
 	h := testHub(t, "proxy")
 	req, _, err := h.logs.create(protocol.LogRequest{HostID: "node", ContainerID: "abc"}, time.Minute, h.config)
@@ -236,7 +225,7 @@ func TestLogTimeoutOverflowAndOrigin(t *testing.T) {
 	if h.logs.complete("node", protocol.LogResult{ID: req.ID}, h.config.LogBytes) == nil {
 		t.Fatal("expired response accepted")
 	}
-	r := httptest.NewRequest("POST", "/hosts/node/logs/abc", nil)
+	r := httptest.NewRequest("POST", "/logs/query", nil)
 	r.RemoteAddr = "10.0.0.1:12"
 	r.Header.Set("X-authentik-username", "user")
 	r.Header.Set("Origin", "https://evil.example")

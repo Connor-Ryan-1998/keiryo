@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"houselab/monitoring/internal/config"
@@ -93,41 +92,4 @@ func (h *Hub) logResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(204)
-}
-func (h *Hub) showLogs(w http.ResponseWriter, r *http.Request) {
-	id, container := r.PathValue("id"), r.PathValue("container")
-	host, err := h.store.Host(r.Context(), id)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if !h.canFetchLogs(host) {
-		http.Error(w, "A fresh keiryō agent with log-fetch capability is required.", 409)
-		return
-	}
-	known := false
-	for _, c := range host.Sample.Containers {
-		if c.ID == container {
-			known = true
-			break
-		}
-	}
-	if !known {
-		http.NotFound(w, r)
-		return
-	}
-	req, done, err := h.logs.create(protocol.LogRequest{HostID: id, ContainerID: container}, time.Duration(h.config.LogTimeoutSeconds)*time.Second, h.config)
-	if err != nil {
-		http.Error(w, err.Error(), 429)
-		return
-	}
-	defer h.logs.remove(req.ID)
-	ctx, cancel := context.WithDeadline(r.Context(), req.Expires)
-	defer cancel()
-	select {
-	case result := <-done:
-		h.render(w, "logs", map[string]any{"Text": result.Text, "Error": result.Error})
-	case <-ctx.Done():
-		h.render(w, "logs", map[string]any{"Error": "Agent unavailable or log request timed out."})
-	}
 }

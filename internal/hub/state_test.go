@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"houselab/monitoring/internal/config"
 	"houselab/monitoring/internal/protocol"
 	"houselab/monitoring/internal/store"
 	"net/http/httptest"
@@ -63,13 +64,9 @@ func TestExternalContainerCannotFetchLogsAndIsUnknown(t *testing.T) {
 	if got := h.containerState("node", s.Containers[0]); got != "unavailable" {
 		t.Fatal(got)
 	}
-	r := httptest.NewRequest("POST", "/hosts/node/logs/abc", nil)
-	r.SetPathValue("id", "node")
-	r.SetPathValue("container", "abc")
-	w := httptest.NewRecorder()
-	h.showLogs(w, r)
-	if w.Code != 409 {
-		t.Fatal(w.Code)
+	rs := h.queryLogs(context.Background(), logQuery{Preset: config.LogPreset{ID: config.RawLogPreset}, HostID: "node", ContainerID: "abc"})
+	if len(rs) != 1 || rs[0].Status != "unavailable" || h.logs.next("node") != nil {
+		t.Fatalf("%#v", rs)
 	}
 }
 

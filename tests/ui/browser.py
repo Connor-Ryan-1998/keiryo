@@ -126,6 +126,11 @@ def main():
                     assert nav.locator('[aria-current="page"]').inner_text() == title
                     assert page.get_by_label("Time range").input_value() == "1h"
                     assert page.get_by_label("Filter hosts").input_value() == "erp"
+                nav.get_by_role("link", name="Logs", exact=True).click()
+                assert page.locator("#logs-query form").count() == 1
+                assert nav.locator('[aria-current="page"]').inner_text() == "Logs"
+                assert "Pick a scope" in page.locator("#log-results").inner_text()
+                page.go_back()
                 page.go_back()
                 assert page.locator("#conditions").count() == 1
                 page.reload()
@@ -157,10 +162,10 @@ def main():
                 page.keyboard.press("End")
                 assert "95" in page.locator('.chart-readout').first.inner_text()
                 page.locator('#refresh-now').focus()
-                page.locator('#logs').evaluate("el => el.textContent='Preserved log snapshot'")
+                page.locator('#containers').evaluate("el => el.dataset.marker='Preserved container snapshot'")
                 upload("gateway", "updated", datetime.now(timezone.utc), 40)
                 page.wait_for_function("() => JSON.parse(document.querySelector('.chart-panel').dataset.series)[0].Samples.some(p=>p.Value===40)")
-                assert "Preserved log snapshot" in page.locator('#logs').inner_text()
+                assert page.locator('#containers').get_attribute("data-marker") == "Preserved container snapshot"
                 # Recovery must clear the reused chart's problem marking, not keep stale state.
                 first = page.locator('#dashboard-data .chart-panel').first
                 assert first.get_attribute("data-state") is None, first.get_attribute("data-state")

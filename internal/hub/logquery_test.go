@@ -4,7 +4,12 @@ import (
 	"context"
 	"houselab/monitoring/internal/config"
 	"houselab/monitoring/internal/protocol"
+	"io"
+	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -175,5 +180,128 @@ func TestSummarizeMarksTruncatedAsAtLeast(t *testing.T) {
 	})
 	if len(rows) != 2 || rows[0].Key != "erp" || rows[0].Count != 200 || !rows[0].AtLeast || rows[1].AtLeast || !rows[1].Last.Equal(time.Unix(20, 0)) {
 		t.Fatalf("%#v", rows)
+	}
+}
+
+func proxyRequest(h *Hub, method, target string, form url.Values) *httptest.ResponseRecorder {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	r := httptest.NewRequest(method, target, body)
+	r.RemoteAddr = "10.0.0.1:1234"
+	r.Header.Set("X-authentik-username", "test")
+	if method == "POST" {
+		r.Header.Set("Origin", "https://monitor.example.com")
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	w := httptest.NewRecorder()
+	h.UIHandler().ServeHTTP(w, r)
+	return w
+}
+
+func TestFleetLogsViewDoesNotQuery(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", true, protocol.Container{ID: "t1", Name: "traefik", State: "running"})
+	w := proxyRequest(h, "GET", "/?view=logs", nil)
+	body := w.Body.String()
+	if w.Code != 200 {
+		t.Fatal(w.Code, body)
+	}
+	if !regexp.MustCompile(`<a href="[^"]*view=logs[^"]*" aria-current="page">Logs</a>`).MatchString(body) {
+		t.Fatal("Logs tab not current", body)
+	}
+	for _, want := range []string{`value="1h"`, `value="6h"`, `value="24h"`, `value="2d"`, `value="7d"`, "Traefik · 5xx errors", "Traefik · slow requests (&gt; 2s)", "Authentik · failed logins", "Container · raw", `hx-post="/logs/query"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	if strings.Contains(body, `hx-trigger="load"`) || h.logs.next("node") != nil {
+		t.Fatal("opening the tab queried agents")
+	}
+}
+
+func TestFleetLogsViewPrefillAutoFetches(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", false, protocol.Container{ID: "abc", Name: "app", State: "running"})
+	w := proxyRequest(h, "GET", "/?view=logs&scope=node&preset=raw&container=abc&lookback=6h&run=1", nil)
+	body := w.Body.String()
+	if w.Code != 200 {
+		t.Fatal(w.Code, body)
+	}
+	for _, want := range []string{`<option value="node" selected>`, `<option value="raw" selected>`, `<option value="abc" selected>`, `<option value="6h" selected>`, `hx-trigger="load`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s in %s", want, body)
+		}
+	}
+	if h.logs.next("node") != nil {
+		t.Fatal("GET queued a request; fetch must go through the CSRF-protected POST")
+	}
+}
+
+func TestLogsQueryValidation(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", true, protocol.Container{ID: "abc", Name: "app", State: "running"})
+	for name, form := range map[string]url.Values{
+		"raw all hosts":     {"scope": {"all"}, "preset": {"raw"}, "container": {"abc"}, "lookback": {"1h"}},
+		"raw unknown cont.": {"scope": {"node"}, "preset": {"raw"}, "container": {"zzz"}, "lookback": {"1h"}},
+		"unknown preset":    {"scope": {"all"}, "preset": {"nope"}, "lookback": {"1h"}},
+		"bad lookback":      {"scope": {"all"}, "preset": {"traefik-5xx"}, "lookback": {"3d"}},
+		"unknown host":      {"scope": {"ghost"}, "preset": {"traefik-5xx"}, "lookback": {"1h"}},
+	} {
+		if w := proxyRequest(h, "POST", "/logs/query", form); w.Code != 400 {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
+	for _, q := range []string{"view=logs&lookback=3d", "view=logs&preset=nope", "view=logs&scope=ghost"} {
+		if w := proxyRequest(h, "GET", "/?"+q, nil); w.Code != 400 {
+			t.Errorf("GET %s: %d", q, w.Code)
+		}
+	}
+	r := httptest.NewRequest("POST", "/logs/query", strings.NewReader("scope=all&preset=traefik-5xx&lookback=1h"))
+	r.RemoteAddr = "10.0.0.1:1234"
+	r.Header.Set("X-authentik-username", "test")
+	r.Header.Set("Origin", "https://evil.example")
+	w := httptest.NewRecorder()
+	h.UIHandler().ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatal("cross-origin log query accepted", w.Code)
+	}
+}
+
+func TestLogsQueryEscapesLinesAndKeys(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", true, protocol.Container{ID: "t1", Name: "traefik", State: "running"})
+	fakeAgent(h, "node", protocol.LogResult{Text: "2026-12-05T02:00:00Z {\"RouterName\":\"<script>x</script>\",\"DownstreamStatus\":500}\n"})
+	w := proxyRequest(h, "POST", "/logs/query", url.Values{"scope": {"all"}, "preset": {"traefik-5xx"}, "lookback": {"1h"}})
+	body := w.Body.String()
+	if w.Code != 200 || strings.Contains(body, "<script>x") || !strings.Contains(body, "&lt;script&gt;x&lt;/script&gt;") {
+		t.Fatal(w.Code, body)
+	}
+}
+
+func TestLogsQueryShowsAtLeastAndStatuses(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "a", true, protocol.Container{ID: "t1", Name: "traefik", State: "running"})
+	seedLogHost(t, h, "b", false, protocol.Container{ID: "t2", Name: "traefik", State: "running"})
+	oldest := time.Now().Add(-10 * time.Minute).UTC()
+	scanned := time.Now().Add(-5 * time.Minute).UTC()
+	fakeAgent(h, "a", protocol.LogResult{Text: "2026-12-05T02:00:00Z {\"RouterName\":\"erp\",\"DownstreamStatus\":500}\n", Truncated: true, Oldest: &oldest, Incomplete: true, ScannedUntil: &scanned})
+	w := proxyRequest(h, "POST", "/logs/query", url.Values{"scope": {"all"}, "preset": {"traefik-5xx"}, "lookback": {"1h"}})
+	body := w.Body.String()
+	for _, want := range []string{"≥1", "agent does not support filtered queries", "truncated", "oldest available:", "incomplete, scanned up to"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in %s", want, body)
+		}
+	}
+}
+
+func TestHostPageLinksToLogsTab(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", false, protocol.Container{ID: "abc", Name: "app", State: "running"})
+	w := proxyRequest(h, "GET", "/hosts/node", nil)
+	body := w.Body.String()
+	if !strings.Contains(body, `href="/?view=logs&amp;scope=node&amp;preset=raw&amp;container=abc&amp;lookback=1h&amp;run=1"`) || strings.Contains(body, "Fetch recent logs") {
+		t.Fatal(w.Code, body)
 	}
 }

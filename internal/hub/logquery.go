@@ -8,6 +8,7 @@ import (
 	"houselab/monitoring/internal/config"
 	"houselab/monitoring/internal/protocol"
 	"houselab/monitoring/internal/store"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -29,7 +30,8 @@ type logQuery struct {
 }
 
 // hostLogResult is one host's answer. Status is "ok", "no response", "busy",
-// "unsupported" or "error" (with Result.Error set).
+// "unsupported" (no log_query), "unavailable" (stale or not a keiryō agent)
+// or "error" (with Result.Error set).
 type hostLogResult struct {
 	HostID, Name, Status string
 	Result               protocol.LogResult
@@ -138,7 +140,7 @@ func (h *Hub) queryLogs(ctx context.Context, q logQuery) []hostLogResult {
 			results[i].Status = "unsupported"
 			continue
 		case !h.canFetchLogs(host):
-			results[i].Status = "no response"
+			results[i].Status = "unavailable"
 			continue
 		}
 		req := protocol.LogRequest{HostID: host.ID, ContainerID: container, Since: q.Since}
@@ -237,4 +239,157 @@ func summarize(rs []hostLogResult) []summaryRow {
 		return rows[a].Key < rows[b].Key
 	})
 	return rows
+}
+
+type logPresetOption struct {
+	ID, Title string
+}
+
+type logHostOption struct {
+	ID, Name   string
+	Containers []protocol.Container
+}
+
+// logForm is a validated Logs tab selection.
+type logForm struct {
+	Scope, Preset, Container, Lookback string
+	query                              logQuery
+}
+
+// parseLogForm validates Logs tab parameters. Empty values fall back to
+// defaults (all hosts, first preset, 1h).
+func (h *Hub) parseLogForm(ctx context.Context, get func(string) string) (logForm, error) {
+	f := logForm{Scope: get("scope"), Preset: get("preset"), Container: get("container"), Lookback: get("lookback")}
+	presets := h.logPresets()
+	if f.Scope == "" {
+		f.Scope = "all"
+	}
+	if f.Preset == "" {
+		f.Preset = config.RawLogPreset
+		if len(presets) > 0 {
+			f.Preset = presets[0].ID
+		}
+	}
+	if f.Lookback == "" {
+		f.Lookback = "1h"
+	}
+	window, ok := logLookbacks[f.Lookback]
+	if !ok {
+		return f, errors.New("unsupported lookback")
+	}
+	since := time.Now().Add(-window).UTC()
+	f.query.Since = &since
+	if f.Scope != "all" {
+		if !config.ValidID(f.Scope) {
+			return f, errors.New("unknown host")
+		}
+		host, err := h.store.Host(ctx, f.Scope)
+		if err != nil {
+			return f, errors.New("unknown host")
+		}
+		f.query.HostID = host.ID
+		if f.Preset == config.RawLogPreset && f.Container != "" && !hostHasContainer(host, f.Container) {
+			return f, errors.New("unknown container")
+		}
+	}
+	if f.Preset == config.RawLogPreset {
+		f.query.Preset = config.LogPreset{ID: config.RawLogPreset}
+		f.query.ContainerID = f.Container
+		return f, nil
+	}
+	for _, p := range presets {
+		if p.ID == f.Preset {
+			f.query.Preset = p
+			return f, nil
+		}
+	}
+	return f, errors.New("unknown preset")
+}
+
+// logsView renders the Logs tab. It never contacts agents: with run=1 the
+// form submits itself through the CSRF-protected POST once the page loads.
+func (h *Hub) logsView(w http.ResponseWriter, r *http.Request, base map[string]any) {
+	q := r.URL.Query()
+	f, err := h.parseLogForm(r.Context(), q.Get)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	hosts, err := h.allHosts(r.Context())
+	if err != nil {
+		http.Error(w, "database unavailable", 503)
+		return
+	}
+	options := []logHostOption{}
+	for _, host := range hosts {
+		options = append(options, logHostOption{ID: host.ID, Name: host.Name, Containers: h.currentReadings(host).Sample.Containers})
+	}
+	presets := []logPresetOption{}
+	for _, p := range h.logPresets() {
+		presets = append(presets, logPresetOption{p.ID, p.Title})
+	}
+	presets = append(presets, logPresetOption{config.RawLogPreset, "Container · raw"})
+	base["LogForm"] = f
+	base["LogHosts"] = options
+	base["LogPresets"] = presets
+	base["Lookbacks"] = logLookbackOrder
+	base["Run"] = q.Get("run") == "1"
+	h.render(w, "logsview", base)
+}
+
+type hostLogView struct {
+	Name, Status, Error   string
+	Truncated, Incomplete bool
+	ShortHistory          bool
+	Oldest, ScannedUntil  time.Time
+}
+
+// logsQuery runs a Logs tab fetch and renders the results fragment.
+func (h *Hub) logsQuery(w http.ResponseWriter, r *http.Request) {
+	if r.ParseForm() != nil {
+		http.Error(w, "invalid form", 400)
+		return
+	}
+	f, err := h.parseLogForm(r.Context(), r.PostForm.Get)
+	if err == nil && f.Preset == config.RawLogPreset && (f.query.HostID == "" || f.Container == "") {
+		err = errors.New("container logs need one host and a container")
+	}
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	results := h.queryLogs(r.Context(), f.query)
+	names := map[string]string{}
+	views := []hostLogView{}
+	var lines []logLine
+	for _, res := range results {
+		name := res.Name
+		if name == "" {
+			name = res.HostID
+		}
+		names[res.HostID] = name
+		v := hostLogView{Name: name, Status: res.Status, Error: res.Result.Error, Truncated: res.Result.Truncated, Incomplete: res.Result.Incomplete}
+		if res.Result.Oldest != nil {
+			v.Oldest = *res.Result.Oldest
+			v.ShortHistory = f.query.Since != nil && res.Result.Oldest.After(*f.query.Since)
+		}
+		if res.Result.ScannedUntil != nil {
+			v.ScannedUntil = *res.Result.ScannedUntil
+		}
+		views = append(views, v)
+		lines = append(lines, res.Lines...)
+	}
+	sort.SliceStable(lines, func(a, b int) bool { return lines[a].At.After(lines[b].At) })
+	rows := []summaryRow{}
+	if f.query.Preset.GroupBy != "" {
+		rows = summarize(results)
+	}
+	for i := range rows {
+		rows[i].Host = names[rows[i].Host]
+	}
+	text := strings.Builder{}
+	for _, l := range lines {
+		text.WriteString(names[l.Host] + "  " + l.Text + "\n")
+	}
+	h.render(w, "logquery", map[string]any{"Hosts": views, "Summary": rows, "GroupBy": f.query.Preset.GroupBy, "Text": text.String(), "Lines": len(lines), "Targets": len(results)})
 }

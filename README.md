@@ -47,7 +47,7 @@ use Prometheus. keiryō covers "is my fleet healthy?" with very little to run.
 ## Features
 
 - **Host metrics:** CPU, memory, filesystems, network and uptime from a Rust agent (static binary, Linux and macOS).
-- **Docker:** container state, health, restarts, exit codes and CPU/memory, plus **on-demand log snapshots** from the UI.
+- **Docker:** container state, health, restarts, exit codes and CPU/memory, plus **on-demand log queries** from a Logs tab: one host or the whole fleet, a lookback window and agent-side JSON field filters (presets for Traefik 5xx/slow requests and Authentik failed logins).
 - **Alerts:** warning/critical thresholds with a pending period, plus optional **Discord** notifications.
 - **Expected state checks:** containers that must exist, backup jobs that must succeed on time, and hub-side **HTTP(S) checks**.
 - **Reliable delivery:** agents queue metrics on disk (redb) and replay them after hub or network outages of up to an hour.

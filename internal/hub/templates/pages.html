@@ -124,10 +124,8 @@
 <p class="muted">Container controls show status at page load; reload the page to update this list.</p>
 <div class="host-grid">{{range .Host.LiveContainers}}
 <article><div class="card-heading"><h3>{{.Name}}</h3><span class="pill {{containerState $.Host.ID .}}">{{.State}}</span></div><p>{{containerDetail .}} · restarts {{.Restarts}}</p>
-{{if $.Host.CanFetchLogs}}<form method="post" action="/hosts/{{$.Host.ID}}/logs/{{.ID}}" hx-post="/hosts/{{$.Host.ID}}/logs/{{.ID}}" hx-target="#logs">
-<input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Fetch recent logs</button></form>{{else}}<p class="muted">Log fetching requires a fresh keiryō agent.</p>{{end}}</article>
+{{if $.Host.CanFetchLogs}}<p><a href="/?view=logs&amp;scope={{$.Host.ID}}&amp;preset=raw&amp;container={{.ID}}&amp;lookback=1h&amp;run=1">View logs</a></p>{{else}}<p class="muted">Log fetching requires a fresh keiryō agent.</p>{{end}}</article>
 {{else}}<p>No container data.</p>{{end}}</div></section>
-<section id="logs" aria-live="polite"><p class="muted">Logs are fetched on demand and are not archived. Fetches may take up to the configured timeout.</p></section>
 <details class="notes"><summary>How status works</summary>
 <p>Stat cards show the last received readings, not live values. Contact status is not application health. The disk card shows the fullest monitored mount.</p>
 <p>{{if .Summary}}Charts show summary bucket averages; memory and disk percentages are ratios of bucket averages.{{else}}Charts show raw observations.{{end}} Missing intervals are gaps, not zeros.</p>
@@ -136,6 +134,31 @@
 </details>
 {{template "foot"}}{{end}}
 
-{{define "logs"}}
-<section aria-live="polite"><h2>Recent container logs</h2>{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}<pre>{{.Text}}</pre></section>
+{{define "logsview"}}{{template "head"}}
+<div class="page-heading"><div><p class="eyebrow">Infrastructure monitoring</p><h1>{{.Title}}</h1></div>{{template "logout" .}}</div>
+<nav class="section-nav" aria-label="Dashboard sections">{{range .Views}}<a href="?view={{.ID}}&amp;offset={{$.Offset}}&amp;range={{$.Range}}&amp;q={{$.Query}}"{{if eq .ID $.View}} aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>
+<section id="logs-query">
+<form class="toolbar" method="post" action="/logs/query" hx-post="/logs/query" hx-target="#log-results"{{if .Run}} hx-trigger="load, submit"{{end}}>
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Scope <select name="scope"><option value="all"{{if eq .LogForm.Scope "all"}} selected{{end}}>All hosts</option>{{range .LogHosts}}<option value="{{.ID}}"{{if eq .ID $.LogForm.Scope}} selected{{end}}>{{template "hostname" .}}</option>{{end}}</select></label>
+<label>Preset <select name="preset">{{range .LogPresets}}<option value="{{.ID}}"{{if eq .ID $.LogForm.Preset}} selected{{end}}>{{.Title}}</option>{{end}}</select></label>
+<label>Container <select name="container"><option value="">For Container · raw</option>{{range .LogHosts}}{{if .Containers}}<optgroup label="{{template "hostname" .}}">{{range .Containers}}<option value="{{.ID}}"{{if eq .ID $.LogForm.Container}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}{{end}}</select></label>
+<label>Lookback <select name="lookback">{{range .Lookbacks}}<option value="{{.}}"{{if eq . $.LogForm.Lookback}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<button>Fetch</button>
+</form>
+<div id="log-results" aria-live="polite"><p class="muted">Pick a scope, preset and lookback, then Fetch. Logs are read from agents on demand and are not stored.</p></div>
+</section>
+<details class="notes"><summary>How log queries work</summary>
+<p>Agents filter lines before sending them and return at most the configured line and byte limits per host, newest first. Counts come from returned lines only; "≥" means the limit was hit, so check that host directly.</p>
+<p>History depends on each host's Docker log retention. "Oldest available" shows when a host holds less than the requested lookback.</p>
+<p>Times show in your browser's timezone; hover a time for UTC.</p>
+</details>
+{{template "foot"}}{{end}}
+
+{{define "logquery"}}
+<section aria-live="polite"><h2>Results</h2>
+{{if not .Targets}}<p>No host reports a container for this preset.</p>{{end}}
+<ul class="log-hosts">{{range .Hosts}}<li><strong>{{.Name}}</strong>: {{if eq .Status "ok"}}{{if .Error}}{{.Error}}{{else}}ok{{end}}{{else if eq .Status "unsupported"}}agent does not support filtered queries{{else if eq .Status "unavailable"}}agent unavailable{{else if eq .Status "error"}}{{.Error}}{{else}}{{.Status}}{{end}}{{if .Truncated}} · truncated{{end}}{{if .ShortHistory}} · oldest available: {{template "when" .Oldest}}{{end}}{{if .Incomplete}} · incomplete, scanned up to {{template "when" .ScannedUntil}}{{end}}</li>{{end}}</ul>
+{{if .GroupBy}}<div class="table"><table><thead><tr><th scope="col">{{.GroupBy}}</th><th scope="col">Host</th><th scope="col">Count</th><th scope="col">Last seen</th></tr></thead><tbody>{{range .Summary}}<tr><th scope="row">{{.Key}}</th><td>{{.Host}}</td><td>{{if .AtLeast}}≥{{end}}{{.Count}}</td><td>{{template "ago" .Last}}</td></tr>{{else}}<tr><td colspan="4">No matching lines.</td></tr>{{end}}</tbody></table></div>{{end}}
+<h3>Raw lines ({{.Lines}})</h3><pre>{{.Text}}</pre></section>
 {{end}}

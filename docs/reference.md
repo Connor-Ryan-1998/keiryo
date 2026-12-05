@@ -94,6 +94,8 @@ JSON files override defaults; restart to apply. Unknown keys, multiple JSON valu
 | `max_requests` | `32` concurrent requests per UI/API boundary |
 | `log_lines`, `log_bytes` | `200`, `262144` per snapshot |
 | `log_timeout_seconds`, `log_queue` | `15`, `32`; one pending request per host |
+| `log_query_timeout_seconds` | `45` (1–60); used for Logs tab fetches with a lookback or filter conditions |
+| `log_presets` | Logs tab presets; omitted means the defaults below. `[]` disables all presets except **Container · raw** |
 
 Changing retention is supported. Changing the summary bucket grid requires a new database rather than silently mixing incompatible summaries. Existing sessions and login state live in SQLite; deleting the database destroys them and the metrics history.
 
@@ -168,6 +170,25 @@ Example hub configuration fragment (replace the example host/container names):
 
 Each probe sends `GET` with certificate verification, discards the body and records status, latency and the leaf certificate's expiry. Failures are reported generically (`timed out`, `connection failed`, `TLS verification failed`, `unexpected status 503`). Conditions `HTTP check` and `TLS certificate` appear in **Needs attention**, the fleet summary and a **HTTP checks** table on **Alerts & Hosts**, and use the same pending period and Discord delivery as host conditions. Results live in memory: after a restart each check reports again after its first probe, and a result older than three intervals is dropped rather than shown as healthy.
 
+### Log presets
+
+`log_presets` defines the Logs tab presets. Each entry has `id` (valid ID, unique, not `raw`), `title` (≤ 64 bytes), `container` (Docker container name), optional `conditions` and optional `group_by`. Conditions are ANDed; each is `{"field": "...", "op": "eq|ne|gt|ge|lt|le", "value": ...}`. `field` and `group_by` are dotted JSON paths of up to four segments (`[A-Za-z0-9_]{1,64}`); `value` is a string (≤ 256 bytes, `eq`/`ne` only) or a number. At most 8 conditions per preset and 32 presets. Lines that are not JSON objects, lack the field or have a different value type never match.
+
+Defaults:
+
+```json
+"log_presets": [
+  {"id": "traefik-5xx", "title": "Traefik · 5xx errors", "container": "traefik",
+   "conditions": [{"field": "DownstreamStatus", "op": "ge", "value": 500}], "group_by": "RouterName"},
+  {"id": "traefik-slow", "title": "Traefik · slow requests (> 2s)", "container": "traefik",
+   "conditions": [{"field": "Duration", "op": "gt", "value": 2000000000}], "group_by": "RouterName"},
+  {"id": "authentik-failed-logins", "title": "Authentik · failed logins", "container": "authentik_server",
+   "conditions": [{"field": "action", "op": "eq", "value": "login_failed"}], "group_by": "context.username"}
+]
+```
+
+The Traefik presets need Traefik's JSON access log on stdout (`accessLog: {format: json}` without `filePath`, so Docker log rotation bounds it). Access lines are logged unredacted: client IPs and full request paths, including query strings.
+
 ### Expected containers
 
 `expected_containers`, for example `[{"host":"gateway","name":"traefik"}]`, declares containers that must exist on a configured host. `severity` is `warning` or `critical` (default `critical`); host/name pairs must be unique and the host must be a configured agent. When a **fresh** container snapshot lacks that exact name (without Docker's leading `/`), the host gets the condition `traefik: missing`, which drives dashboard health and Discord like any container condition. Stale snapshots prove nothing, so an offline host reports unavailable contact rather than missing containers. Once the container reappears its normal state applies and a recovery is sent.
@@ -214,6 +235,7 @@ Counters reset when the hub restarts.
 | `exclude_filesystems` | `[]`; exact mountpoints or filesystem types; pseudo-filesystems already excluded by collector |
 | `backup_status_files` | `{}`; job ID → status-file path, at most 64 jobs. Relative paths resolve against agent configuration. Container paths must refer to the read-only host mount. |
 | `log_lines`, `log_bytes`, `log_timeout_seconds` | `200`, `262144`, `15`; agent-side upper bounds |
+| `log_query_timeout_seconds` | `45` (1–60); agent-side upper bound for lookback/filtered log queries |
 
 No remote configuration or live reload. Deployment tooling may override these same fields without changing application defaults.
 
@@ -276,13 +298,14 @@ Run the opt-in real Collector check from this repository root with `uv run --loc
 - Host memory used is total minus available. Docker memory excludes inactive file cache. Docker CPU uses 100% per core, unlike normalized host CPU.
 - Filesystem free space is the collector's available/free reading in bytes. Metric names carry units (`_bytes`, `_bytes_s`, `_seconds`, `_percent`).
 - Container state, Docker health status when present, exit code for exited containers (or explicitly unknown), restart count, collection errors and agent version appear in the latest snapshot. Raw state/error observations are also retained; five-minute state summaries keep the last observation in each bucket, not every transition. Numeric histories retain raw observations and weighted summaries with min/max/sample counts; missing observations are not filled in.
+- The **Logs** tab queries agents on demand: choose all hosts or one host, a preset and a lookback (`1h`, `6h`, `24h`, `2d`, `7d`), then **Fetch**. "All hosts" only contacts hosts whose latest state lists the preset's container. Agents read the lookback window from Docker, keep JSON lines matching the preset's conditions and return at most `log_lines`/`log_bytes`, newest first. Summary counts come from returned lines only; `≥N` marks a host that hit the limit. Each host reports ok, busy, no response, unavailable or "agent does not support filtered queries" (agents without the `log_query` capability). Results show "oldest available" when Docker retention holds less than the lookback and "incomplete" when the agent ran out of time. Nothing is stored. A host page's **View logs** link opens the Logs tab for that container.
 - Log requests fetch a recent snapshot, not a live tail. Log rotation, unsupported Docker logging drivers, stopped/deleted containers or an offline agent may make logs unavailable. Logs are escaped, bounded, and not written to SQLite or application logs.
 - The fleet navigation opens separate, bookmarkable views (`?view=overview`, `resources`, `metrics`, or `conditions`), preserving the time range, host filter and host-page offset. Only the selected view is rendered; `/` defaults to **Fleet Overview**.
 - **Fleet Overview** provides threshold totals, a condition map, worst-first host readings and CPU sparklines. **Resource Views** adds a peak-CPU heatmap, host-memory treemap (box size = total RAM; colour = usage), and average CPU comparison. **Fleet Metrics** shows fullest filesystems and top CPU/memory/network consumers; network rankings sum received and transmitted bytes/s across collected interfaces. **Alerts & Hosts** shows current threshold, contact, collection and container conditions, not a persistent alert lifecycle, plus HTTP check results. New warning/critical conditions show as pending until they last `alert_pending_seconds`. There are no acknowledgements or hypervisor/VM relationships.
 - Host CPU, memory and worst-filesystem readings use the configured `alert_policy` thresholds (default warning **≥80%**, critical **≥90%**). Disk health considers all mounts unless `disk_health_mountpoints` selects specific mounts; no valid selected reading means unavailable, never a fallback to excluded mounts. Stale contact or old measurements make the host unavailable; missing metrics do not become zero or healthy. Known warning/critical readings still surface when another metric is missing. Container conditions use observed state/health and one-shot exit codes, not host CPU thresholds (container CPU can exceed 100%). Rankings and memory treemaps exclude stale readings. Historical filesystem readings remain visible with a last-received warning.
 - Fleet totals, filters, charts and rankings cover the current page of up to 100 hosts, not unseen pages. CPU history uses weighted summary averages and bucket peaks, aggregated to about 48 time bins per host (at least one configured summary bucket). Missing buckets remain blank. Hover heatmap cells for both peak and average. Open a host for full CPU/memory/disk, network and container charts, raw metrics, state observations and on-demand logs.
 - Charts use locally embedded Apache ECharts with no CDN or frontend framework. Drag/scroll to zoom; use series buttons to hide/show lines. Keyboard users can focus line charts and use arrow keys/Home/End to inspect readings. Tables provide equivalent readings, including an expandable fleet CPU table. Axes use browser-local time; history tables retain UTC. Memory/disk percentages use matching timestamps and entities; summary percentages are ratios of bucket averages. Missing or zero denominators produce no reading.
-- The browser uses one authenticated **Server-Sent Events** connection per dashboard. Successful sample commits invalidate the relevant host/fleet views; agents still collect every **60 seconds**. Reconnect resynchronizes from SQLite, and a once-per-minute refresh updates contact freshness even without samples. Updates preserve chart zoom/series choices and fetched logs. Use **Paused** or **Refresh now** to control updates. Updates wait while a dashboard control/chart has focus or a raw table is expanded, and resume on release. Unsupported browsers retain manual refresh.
+- The browser uses one authenticated **Server-Sent Events** connection per dashboard. Successful sample commits invalidate the relevant host/fleet views; agents still collect every **60 seconds**. Reconnect resynchronizes from SQLite, and a once-per-minute refresh updates contact freshness even without samples. Updates preserve chart zoom/series choices. Use **Paused** or **Refresh now** to control updates. Updates wait while a dashboard control/chart has focus or a raw table is expanded, and resume on release. Unsupported browsers retain manual refresh.
 - Raw host history is bounded to 20,000 numeric points and 1,000 state snapshots; charts warn if either limit is reached. Choose a shorter range rather than assuming partial results cover the window. Rendering retains pixel-bucket extrema and breaks lines across missing intervals. Host container/log controls reflect page load; reload the page to update those controls.
 
 ### SSE proxy requirements

@@ -395,6 +395,7 @@ func (h *Hub) fleet(w http.ResponseWriter, r *http.Request) {
 	views := []struct{ ID, Title string }{
 		{"overview", "Fleet Overview"}, {"resources", "Resource Views"},
 		{"metrics", "Fleet Metrics"}, {"conditions", "Containers & backups"},
+		{"logs", "Logs"},
 	}
 	title := ""
 	for _, v := range views {
@@ -422,6 +423,15 @@ func (h *Hub) fleet(w http.ResponseWriter, r *http.Request) {
 	hours, ok := historyHours(window)
 	if !ok {
 		http.Error(w, "unsupported history range", 400)
+		return
+	}
+	if view == "logs" {
+		query := r.URL.Query().Get("q")
+		if len(query) > 256 {
+			http.Error(w, "filter too long", 400)
+			return
+		}
+		h.logsView(w, r, map[string]any{"View": view, "Title": title, "Views": views, "Range": window, "Query": query, "Offset": offset, "CSRF": h.csrf(r), "Local": h.config.AuthMode == "local"})
 		return
 	}
 	hosts, err := h.store.HostsPage(r.Context(), offset, 100)

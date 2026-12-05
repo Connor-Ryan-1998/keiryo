@@ -319,7 +319,7 @@ func (h *Hub) UIHandler() http.Handler {
 	mux.HandleFunc("GET /{$}", h.fleet)
 	mux.HandleFunc("GET /events", h.events)
 	mux.HandleFunc("GET /hosts/{id}", h.host)
-	mux.HandleFunc("POST /hosts/{id}/logs/{container}", h.showLogs)
+	mux.HandleFunc("POST /logs/query", h.logsQuery)
 	mux.HandleFunc("GET /login", h.loginPage)
 	mux.HandleFunc("POST /login", h.login)
 	mux.HandleFunc("GET /password", h.passwordPage)

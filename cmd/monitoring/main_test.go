@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"houselab/monitoring/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRustDispatchChild(t *testing.T) {
@@ -78,5 +80,17 @@ func TestAgentRetainsPreviouslyAcceptedConfigFlagForms(t *testing.T) {
 		if string(output) != "agent\n-config\nrelative.json\n" {
 			t.Fatalf("flag form not normalized: %v: %s", args, output)
 		}
+	}
+}
+
+func TestUIWriteTimeoutCoversLogQueries(t *testing.T) {
+	c := config.DefaultHub()
+	c.LogTimeoutSeconds, c.LogQueryTimeoutSeconds = 15, 45
+	if got := uiWriteTimeout(c); got != 60*time.Second {
+		t.Fatal(got)
+	}
+	c.LogTimeoutSeconds, c.LogQueryTimeoutSeconds = 30, 10
+	if got := uiWriteTimeout(c); got != 45*time.Second {
+		t.Fatal(got)
 	}
 }
