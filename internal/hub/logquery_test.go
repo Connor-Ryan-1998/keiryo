@@ -301,7 +301,22 @@ func TestHostPageLinksToLogsTab(t *testing.T) {
 	seedLogHost(t, h, "node", false, protocol.Container{ID: "abc", Name: "app", State: "running"})
 	w := proxyRequest(h, "GET", "/hosts/node", nil)
 	body := w.Body.String()
-	if !strings.Contains(body, `href="/?view=logs&amp;scope=node&amp;preset=raw&amp;container=abc&amp;lookback=1h&amp;run=1"`) || strings.Contains(body, "Fetch recent logs") {
+	if !strings.Contains(body, `href="/?view=logs&amp;scope=node&amp;preset=raw&amp;container=abc&amp;lookback=7d&amp;run=1"`) || strings.Contains(body, "Fetch recent logs") {
 		t.Fatal(w.Code, body)
+	}
+}
+
+func TestLogsQueryRawFallsBackToTailOnOldAgent(t *testing.T) {
+	h := testHub(t, "proxy")
+	seedLogHost(t, h, "node", false, protocol.Container{ID: "abc", Name: "app", State: "running"})
+	got := fakeAgent(h, "node", protocol.LogResult{Text: "old agent line\n"})
+	w := proxyRequest(h, "POST", "/logs/query", url.Values{"scope": {"node"}, "preset": {"raw"}, "container": {"abc"}, "lookback": {"7d"}})
+	body := w.Body.String()
+	r := <-got
+	if w.Code != 200 || !strings.Contains(body, "old agent line") || !strings.Contains(body, "lookback not supported by this agent") {
+		t.Fatal(w.Code, body)
+	}
+	if r.Since != nil || len(r.Conditions) != 0 || r.ContainerID != "abc" {
+		t.Fatalf("old agent got a query it cannot parse: %#v", r)
 	}
 }

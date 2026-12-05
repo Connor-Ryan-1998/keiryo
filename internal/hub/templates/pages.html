@@ -124,7 +124,7 @@
 <p class="muted">Container controls show status at page load; reload the page to update this list.</p>
 <div class="host-grid">{{range .Host.LiveContainers}}
 <article><div class="card-heading"><h3>{{.Name}}</h3><span class="pill {{containerState $.Host.ID .}}">{{.State}}</span></div><p>{{containerDetail .}} · restarts {{.Restarts}}</p>
-{{if $.Host.CanFetchLogs}}<p><a href="/?view=logs&amp;scope={{$.Host.ID}}&amp;preset=raw&amp;container={{.ID}}&amp;lookback=1h&amp;run=1">View logs</a></p>{{else}}<p class="muted">Log fetching requires a fresh keiryō agent.</p>{{end}}</article>
+{{if $.Host.CanFetchLogs}}<p><a href="/?view=logs&amp;scope={{$.Host.ID}}&amp;preset=raw&amp;container={{.ID}}&amp;lookback=7d&amp;run=1">View logs</a></p>{{else}}<p class="muted">Log fetching requires a fresh keiryō agent.</p>{{end}}</article>
 {{else}}<p>No container data.</p>{{end}}</div></section>
 <details class="notes"><summary>How status works</summary>
 <p>Stat cards show the last received readings, not live values. Contact status is not application health. The disk card shows the fullest monitored mount.</p>
@@ -158,7 +158,7 @@
 {{define "logquery"}}
 <section aria-live="polite"><h2>Results</h2>
 {{if not .Targets}}<p>No host reports a container for this preset.</p>{{end}}
-<ul class="log-hosts">{{range .Hosts}}<li><strong>{{.Name}}</strong>: {{if eq .Status "ok"}}{{if .Error}}{{.Error}}{{else}}ok{{end}}{{else if eq .Status "unsupported"}}agent does not support filtered queries{{else if eq .Status "unavailable"}}agent unavailable{{else if eq .Status "error"}}{{.Error}}{{else}}{{.Status}}{{end}}{{if .Truncated}} · truncated{{end}}{{if .ShortHistory}} · oldest available: {{template "when" .Oldest}}{{end}}{{if .Incomplete}} · incomplete, scanned up to {{template "when" .ScannedUntil}}{{end}}</li>{{end}}</ul>
+<ul class="log-hosts">{{range .Hosts}}<li><strong>{{.Name}}</strong>: {{if eq .Status "ok"}}{{if .Error}}{{.Error}}{{else}}ok{{end}}{{else if eq .Status "unsupported"}}agent does not support filtered queries{{else if eq .Status "unavailable"}}agent unavailable{{else if eq .Status "error"}}{{.Error}}{{else}}{{.Status}}{{end}}{{if .Note}} · {{.Note}}{{end}}{{if .Truncated}} · truncated{{end}}{{if .ShortHistory}} · oldest available: {{template "when" .Oldest}}{{end}}{{if .Incomplete}} · incomplete, scanned up to {{template "when" .ScannedUntil}}{{end}}</li>{{end}}</ul>
 {{if .GroupBy}}<div class="table"><table><thead><tr><th scope="col">{{.GroupBy}}</th><th scope="col">Host</th><th scope="col">Count</th><th scope="col">Last seen</th></tr></thead><tbody>{{range .Summary}}<tr><th scope="row">{{.Key}}</th><td>{{.Host}}</td><td>{{if .AtLeast}}≥{{end}}{{.Count}}</td><td>{{template "ago" .Last}}</td></tr>{{else}}<tr><td colspan="4">No matching lines.</td></tr>{{end}}</tbody></table></div>{{end}}
 <h3>Raw lines ({{.Lines}})</h3><pre>{{.Text}}</pre></section>
 {{end}}

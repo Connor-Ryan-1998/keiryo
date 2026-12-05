@@ -56,6 +56,15 @@ pub fn run(c: Config, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
     Ok(())
 }
 
+/// Time the agent may spend on a log request. It stops before the hub's
+/// expiry (10%, at least 2 s) so partial results still arrive in time.
+pub fn scan_budget(expires: DateTime<Utc>, now: DateTime<Utc>, limit_seconds: u64) -> Duration {
+    let left = (expires - now).to_std().unwrap_or_default();
+    let headroom = (left / 10).max(Duration::from_secs(2));
+    left.saturating_sub(headroom)
+        .min(Duration::from_secs(limit_seconds))
+}
+
 #[derive(Deserialize)]
 struct LogRequest {
     id: String,
@@ -116,10 +125,7 @@ pub fn logs(c: Config, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         } else {
             c.log_timeout_seconds
         };
-        let remaining = (req.expires - Utc::now())
-            .to_std()
-            .unwrap_or_default()
-            .min(Duration::from_secs(limit));
+        let remaining = scan_budget(req.expires, Utc::now(), limit);
         if remaining.is_zero() {
             continue;
         }

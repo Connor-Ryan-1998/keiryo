@@ -33,9 +33,9 @@ type logQuery struct {
 // "unsupported" (no log_query), "unavailable" (stale or not a keiryō agent)
 // or "error" (with Result.Error set).
 type hostLogResult struct {
-	HostID, Name, Status string
-	Result               protocol.LogResult
-	Lines                []logLine
+	HostID, Name, Status, Note string
+	Result                     protocol.LogResult
+	Lines                      []logLine
 }
 
 type logLine struct {
@@ -136,14 +136,20 @@ func (h *Hub) queryLogs(ctx context.Context, q logQuery) []hostLogResult {
 		case container == "" || (raw && !hostHasContainer(current, container)):
 			results[i].Status, results[i].Result.Error = "error", "container not found on this host"
 			continue
-		case (filtered || q.Since != nil) && !h.canQueryLogs(host):
-			results[i].Status = "unsupported"
-			continue
 		case !h.canFetchLogs(host):
 			results[i].Status = "unavailable"
 			continue
+		case filtered && !h.canQueryLogs(host):
+			results[i].Status = "unsupported"
+			continue
 		}
-		req := protocol.LogRequest{HostID: host.ID, ContainerID: container, Since: q.Since}
+		since := q.Since
+		if since != nil && !h.canQueryLogs(host) {
+			// Agents without log_query only understand tail requests.
+			since = nil
+			results[i].Note = fmt.Sprintf("lookback not supported by this agent; showing last %d lines", h.config.LogLines)
+		}
+		req := protocol.LogRequest{HostID: host.ID, ContainerID: container, Since: since}
 		if !raw {
 			req.Conditions = q.Preset.Conditions
 		}
@@ -338,10 +344,10 @@ func (h *Hub) logsView(w http.ResponseWriter, r *http.Request, base map[string]a
 }
 
 type hostLogView struct {
-	Name, Status, Error   string
-	Truncated, Incomplete bool
-	ShortHistory          bool
-	Oldest, ScannedUntil  time.Time
+	Name, Status, Note, Error string
+	Truncated, Incomplete     bool
+	ShortHistory              bool
+	Oldest, ScannedUntil      time.Time
 }
 
 // logsQuery runs a Logs tab fetch and renders the results fragment.
@@ -368,7 +374,7 @@ func (h *Hub) logsQuery(w http.ResponseWriter, r *http.Request) {
 			name = res.HostID
 		}
 		names[res.HostID] = name
-		v := hostLogView{Name: name, Status: res.Status, Error: res.Result.Error, Truncated: res.Result.Truncated, Incomplete: res.Result.Incomplete}
+		v := hostLogView{Name: name, Status: res.Status, Note: res.Note, Error: res.Result.Error, Truncated: res.Result.Truncated, Incomplete: res.Result.Incomplete}
 		if res.Result.Oldest != nil {
 			v.Oldest = *res.Result.Oldest
 			v.ShortHistory = f.query.Since != nil && res.Result.Oldest.After(*f.query.Since)
